@@ -1,0 +1,13 @@
+[package]
+name = "slh_bench_ffi"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+slh_bench_core = { path = "../slh_bench_core" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

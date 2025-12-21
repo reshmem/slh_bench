@@ -1,160 +1,151 @@
-# Running `slh_bench` on iOS and Android
+# slh_bench
 
-This repo contains:
+This repo benchmarks SLH-DSA signing and verification across iOS, Android, and React Native.
 
-- the Rust benchmark binary (`slh_bench`)
-- a Swift/UIKit runner (`ios_runner`) that spawns the Rust binary inside the iOS simulator bundle
-- a minimal Android Studio project (`android_runner`) that copies the bundled Rust binary to writable storage, executes it via `ProcessBuilder`, and shows stdout/stderr inside the app
-
-Follow the platform-specific steps below whenever you need to rebuild and re-run the benches.
-
----
-
-## iOS simulator workflow
-
-### Prerequisites
-
-1. Xcode + the iOS Simulator (`xcode-select --switch` should point at the correct Xcode).
-2. Rust toolchain with the simulator target installed:
-   ```bash
-   rustup target add aarch64-apple-ios-sim
-   ```
-3. A booted simulator (e.g. `xcrun simctl boot "iPhone 16e"`).
-
-All commands assume you run them from the repo root.
-
-### 1. Build the Rust benchmark
-
-```bash
-cargo build --release --target aarch64-apple-ios-sim
-cp target/aarch64-apple-ios-sim/release/slh_bench ios_bundle/slh_bench.app/slh_bench
-```
-
-This copies the freshly built binary into the `.app` bundle so the Swift wrapper can spawn it.
-
-### 2. Rebuild the Swift runner (`slh_runner`)
-
-```bash
-SDK_PATH=$(xcrun --show-sdk-path --sdk iphonesimulator)
-xcrun --sdk iphonesimulator swiftc ios_runner/main.swift \
-    -target arm64-apple-ios17.5-simulator \
-    -O \
-    -parse-as-library \
-    -sdk "$SDK_PATH" \
-    -o ios_bundle/slh_bench.app/slh_runner
-```
-
-The runner copies the bundled `slh_bench` to a writable temp directory, starts it via `posix_spawn`, and streams stdout/stderr into the on-screen text view.
-
-### 3. Re-sign the bundle
-
-The simulator accepts ad-hoc signatures, so a simple `codesign` pass is enough:
-
-```bash
-codesign --force --sign - ios_bundle/slh_bench.app/slh_runner
-codesign --force --sign - ios_bundle/slh_bench.app/slh_bench
-codesign --force --sign - ios_bundle/slh_bench.app
-```
-
-You must re-run these after every rebuild of either executable.
-
-### 4. Install + run on the simulator
-
-```bash
-xcrun simctl install booted ios_bundle/slh_bench.app
-xcrun simctl launch booted com.example.slh-bench
-```
-
-In the simulator UI, tap the `slh_bench` icon. The benches run automatically on launch, and you can tap "Run Benches" inside the app to re-run them. The text view shows the benchmark output plus the child process exit status.
-
-#### Optional: capture logs
-
-To tail logs for the app process:
-
-```bash
-xcrun simctl spawn booted log stream --style compact --predicate 'process == "slh_runner"'
-```
-
-### 5. Iterate
-
-Any time you change the Rust code or the Swift runner:
-
-1. Rebuild the Rust binary (Step 1) and copy it into the `.app`.
-2. Rebuild the Swift runner (Step 2).
-3. Re-sign the binaries/app (Step 3).
-4. Reinstall + launch in the simulator (Step 4).
+It includes:
+- Rust bench binary (`slh_bench`)
+- iOS Swift runner (`ios_runner`) that spawns the Rust binary inside a simulator bundle
+- Android runner app (`android_runner`) that executes the bundled Rust binary via `ProcessBuilder`
+- React Native app (`slh_bench_rn`) that calls a shared Rust core via native modules
 
 ---
 
-## Android device/emulator workflow
+## Bench overview
 
-### Prerequisites
+The bench runs three parameter sets:
+- SHAKE-128f (fast)
+- SHAKE-128s (small)
+- SHAKE-256f
 
-1. Android Studio + command-line tools (SDK/NDK 26+). Set `ANDROID_NDK_HOME` to the installed NDK directory (e.g. `$HOME/Library/Android/sdk/ndk/26.3.11579264`).
-2. Rust targets for the ABIs you care about (arm64 emulator/device or x86_64 emulator):
-   ```bash
-   rustup target add aarch64-linux-android x86_64-linux-android
-   ```
-3. A running emulator or a USB-attached device with `adb` access.
+For each parameter set it benchmarks sign and verify across message sizes:
+- 32 bytes
+- 1 KB
+- 8 KB
+- 64 KB
 
-### Quick run (emulator/device)
+Output is plain text and includes per-case timings plus signature size.
 
-If you want a one-shot flow (build Rust + build/install APK + launch), run:
+---
+
+## macOS prerequisites
+
+### System tools
+- Xcode + iOS Simulator (`xcode-select --switch` should point at Xcode)
+- Android Studio (SDK + NDK + Platform Tools)
+- CocoaPods
+- Node.js (for React Native)
+
+Install via Homebrew:
+
+```bash
+brew install --cask android-studio
+brew install --cask xcode
+brew install cocoapods
+brew install openjdk@17
+brew install node
+brew install watchman
+brew install android-platform-tools
+```
+
+Xcode setup (after installing Xcode):
+
+```bash
+sudo xcode-select --switch /Applications/Xcode.app
+sudo xcodebuild -license accept
+xcodebuild -runFirstLaunch
+```
+
+Simulator setup (inside Xcode):
+- Open Xcode → Settings → Platforms and install an iOS Simulator runtime (e.g., iOS 17.5+).
+- Open Xcode → Window → Devices and Simulators to create a device (e.g., iPhone 16e).
+
+### Rust
+```bash
+rustup target add aarch64-apple-ios-sim
+rustup target add aarch64-linux-android x86_64-linux-android
+```
+
+RN iOS note: the Rust XCFramework build requires `aarch64-apple-ios-sim`.
+
+### Android paths
+Set these to your installed locations:
+```bash
+export ANDROID_NDK_HOME="$HOME/Library/Android/sdk/ndk/26.3.11579264"
+export ANDROID_HOME="$HOME/Library/Android/sdk"
+export ANDROID_SDK_ROOT="$HOME/Library/Android/sdk"
+```
+
+### Java (Android builds)
+Android builds require JDK 17. On macOS:
+```bash
+brew install openjdk@17
+```
+
+The repo pins Gradle to the JDK 17 path via `slh_bench_rn/android/gradle.properties`.
+
+---
+
+## Native iOS runner (Swift)
+
+Use the scripts below; no manual steps are required.
+
+```bash
+scripts/build_ios_native.sh
+scripts/run_ios_native.sh
+```
+
+---
+
+## Native Android runner (Kotlin)
+
+Use the scripts below; no manual steps are required.
 
 ```bash
 ANDROID_NDK_HOME=/path/to/ndk \
-scripts/run_android_emulator.sh
+scripts/build_android_native.sh
+scripts/run_android_native.sh
 ```
 
-The script picks the first `adb` device (or honors `ANDROID_SERIAL`) and runs only on `arm64-v8a` devices/emulators.
+---
+
+## React Native runner (iOS + Android)
+
+The RN app uses a shared Rust core (`slh_bench_core`) and an FFI layer (`slh_bench_ffi`).
+
+Use the scripts below; no manual steps are required.
 
 ```bash
+# Build Rust artifacts
+scripts/build_rn_ios.sh
 ANDROID_NDK_HOME=/path/to/ndk \
-scripts/run_android_emulator.sh arm64-v8a
+scripts/build_rn_android.sh
+
+# Run
+scripts/run_rn_ios.sh
+scripts/run_rn_android.sh
 ```
 
-### 1. Build the Rust benchmark for Android
+---
 
-Use the helper script to cross-compile and drop the binary into `android_runner/app/src/main/assets` so the Kotlin app can bundle it. The script accepts either `arm64-v8a` (default) or `x86_64`, matches the Android API level to 28 (configurable via `API_LEVEL`), and copies the output to `slh_bench_<abi>`.
+## Helper scripts
 
-```bash
-# Arm64 build (emulator or physical device)
-ANDROID_NDK_HOME=/path/to/ndk \
-scripts/build_android_binary.sh arm64-v8a
+From the repo root:
+- `scripts/build_ios_native.sh` build + sign native iOS simulator app
+- `scripts/run_ios_native.sh` install + launch native iOS app (boots iPhone 16e if needed)
+- `scripts/build_android_binary.sh` build Rust binary for Android runner
+- `scripts/build_android_native.sh` build + install Android runner (arm64)
+- `scripts/run_android_emulator.sh` build + install + launch Android runner (arm64 only)
+- `scripts/run_android_native.sh` launch Android runner
+- `scripts/build_rn_ios.sh` build Rust XCFramework for RN iOS
+- `scripts/build_rn_android.sh` build Rust shared lib for RN Android (arm64)
+- `scripts/run_rn_ios.sh` pod install + run RN iOS app
+- `scripts/run_rn_android.sh` run RN Android app with SDK env vars
 
-# Optional: x86_64 build for an x86_64 emulator
-ANDROID_NDK_HOME=/path/to/ndk \
-scripts/build_android_binary.sh x86_64
-```
+---
 
-The Android app checks the device's `Build.SUPPORTED_ABIS`, looks for a matching asset (`slh_bench_arm64-v8a`, `slh_bench_x86_64`, or `slh_bench` as a fallback), copies it into the app cache, marks it executable, and spawns it via `ProcessBuilder`.
+## Native vs React Native
 
-### 2. Build and install the Android runner (`android_runner`)
+Native apps (`ios_runner`, `android_runner`) execute the standalone Rust binary and display its stdout.
+React Native (`slh_bench_rn`) calls the Rust core in-process via FFI and returns the output as a string.
 
-Inside `android_runner`, either run `gradle wrapper` once (if you do not already have the Gradle wrapper files) or open the project in Android Studio so it can generate them. Then build/install the debug APK:
-
-```bash
-cd android_runner
-gradle wrapper                 # one-time, generates ./gradlew (skip if already present)
-./gradlew assembleDebug        # or run from Android Studio
-./gradlew installDebug         # installs on the connected/booted device
-```
-
-The APK is also available at `android_runner/app/build/outputs/apk/debug/app-debug.apk` if you prefer to `adb install` it manually.
-
-### 3. Launch and re-run benches
-
-```bash
-adb shell am start -n com.example.slh_bench/.MainActivity
-```
-
-The UI is identical to the iOS runner: the Rust benches run automatically on launch, and tapping "Run Benches" re-runs them. Standard output (plus the process exit status) streams into the on-screen log. Use `adb logcat` if you also want system-level diagnostics.
-
-### 4. Iterate
-
-Whenever you change the Rust code or the Android UI:
-
-1. Rebuild + copy the Rust binary (`scripts/build_android_binary.sh ...`).
-2. Rebuild/install the Android app (`./gradlew assembleDebug` followed by `./gradlew installDebug`).
-
-That loop keeps the installed APK in sync with your latest benches.
+Both produce the same bench output format.

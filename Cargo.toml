@@ -3,9 +3,11 @@ name = "slh_bench"
 version = "0.1.0"
 edition = "2024"
 
+[workspace]
+members = ["slh_bench_core", "slh_bench_ffi"]
+
 [dependencies]
-slh-dsa = "0.2.0-rc.1" # Check latest version
-getrandom = "0.2"
+slh_bench_core = { path = "slh_bench_core" }
 
 [[bin]]
 name = "slh_bench"
