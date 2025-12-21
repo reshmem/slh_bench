@@ -40,21 +40,26 @@ where
     let signing_key = SigningKey::<P>::new(&mut rng);
     let verifying_key = signing_key.verifying_key();
 
-    let message = b"benchmark message";
+    let sizes = [32usize, 1024, 8192, 65536];
 
-    // Sign benchmark
-    let start = Instant::now();
-    let sig = signing_key.sign(message);
-    let sign_time = start.elapsed();
+    for size in sizes {
+        let message = vec![0x42u8; size];
 
-    // Verify benchmark
-    let start = Instant::now();
-    verifying_key.verify(message, &sig).expect("verify failed");
-    let verify_time = start.elapsed();
+        // Sign benchmark
+        let start = Instant::now();
+        let sig = signing_key.sign(&message);
+        let sign_time = start.elapsed();
 
-    println!("Sign:   {:?}", sign_time);
-    println!("Verify: {:?}", verify_time);
-    println!("Sig size: {} bytes\n", sig.to_vec().len());
+        // Verify benchmark
+        let start = Instant::now();
+        verifying_key.verify(&message, &sig).expect("verify failed");
+        let verify_time = start.elapsed();
+
+        println!("Message size: {size} bytes");
+        println!("Sign:   {:?}", sign_time);
+        println!("Verify: {:?}", verify_time);
+        println!("Sig size: {} bytes\n", sig.to_vec().len());
+    }
 }
 
 struct OsEntropy;
