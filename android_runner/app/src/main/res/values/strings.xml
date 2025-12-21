@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">slh_bench</string>
+    <string name="run_benches">Run Benches</string>
+    <string name="output_placeholder">Tap "Run Benches" to execute the Rust binary.</string>
+    <string name="running_benches_placeholder">Running benches...</string>
+</resources>
