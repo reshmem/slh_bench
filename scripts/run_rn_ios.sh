@@ -13,4 +13,4 @@ cd "$IOS_DIR"
 pod install
 
 cd "$ROOT_DIR/slh_bench_rn"
-npm run ios
+npm run ios -- --terminal "Terminal.app"

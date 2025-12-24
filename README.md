@@ -6,7 +6,7 @@ It includes:
 - Rust bench binary (`slh_bench`)
 - iOS Swift runner (`ios_runner`) that spawns the Rust binary inside a simulator bundle
 - Android runner app (`android_runner`) that executes the bundled Rust binary via `ProcessBuilder`
-- React Native app (`slh_bench_rn`) that calls a shared Rust core via native modules
+- React Native app (`slh_bench_rn`) that calls a shared Rust core via native modules or runs a TypeScript benchmark
 
 ---
 
@@ -146,6 +146,7 @@ From the repo root:
 ## Native vs React Native
 
 Native apps (`ios_runner`, `android_runner`) execute the standalone Rust binary and display its stdout.
-React Native (`slh_bench_rn`) calls the Rust core in-process via FFI and returns the output as a string.
+React Native (`slh_bench_rn`) can benchmark either the Rust core (FFI) or the TypeScript
+implementation from `@noble/post-quantum`, returning the output as a string.
 
 Both produce the same bench output format.
